@@ -79,9 +79,9 @@ export function VisitTrendChart({
   // Chart
   // ---------------------------------------------------------------------------
   return (
-    <Card className={cn(className)}>
-      <CardHeader>
-        <CardTitle className="text-sm font-medium">แนวโน้มการเข้ารับบริการรายวัน</CardTitle>
+    <Card className={cn("border-none shadow-sm ring-1 ring-primary/5", className)}>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-lg font-bold text-primary">แนวโน้มย้อนหลัง</CardTitle>
       </CardHeader>
       <CardContent>
         <ResponsiveContainer width="100%" height={350}>
@@ -98,12 +98,12 @@ export function VisitTrendChart({
             <XAxis
               dataKey="date"
               tickFormatter={formatDateLabel}
-              tick={{ fontSize: 12 }}
+              tick={{ fontSize: 11 }}
               tickLine={false}
               axisLine={false}
             />
             <YAxis
-              tick={{ fontSize: 12 }}
+              tick={{ fontSize: 11 }}
               tickLine={false}
               axisLine={false}
               allowDecimals={false}
@@ -116,7 +116,8 @@ export function VisitTrendChart({
                 borderRadius: '8px',
                 border: '1px solid hsl(var(--border))',
                 backgroundColor: 'hsl(var(--popover))',
-                color: 'hsl(var(--popover-foreground))',
+                boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
+                fontSize: '12px'
               }}
             />
             <Bar
@@ -124,6 +125,7 @@ export function VisitTrendChart({
               fill="hsl(var(--chart-1))"
               radius={[4, 4, 0, 0]}
               cursor="pointer"
+              isAnimationActive={false}
             />
           </BarChart>
         </ResponsiveContainer>

@@ -155,30 +155,29 @@ export function DepartmentTable() {
           return (
             <TableRow
               key={dept.departmentCode}
-              className={`hover:bg-muted transition-colors ${
-                index % 2 === 0 ? 'bg-muted/50' : ''
-              }`}
+              className={`hover:bg-muted transition-colors ${index % 2 === 0 ? 'bg-muted/50' : ''
+                }`}
             >
               {/* Rank badge */}
               <TableCell>
-                <div className="w-6 h-6 rounded-full bg-primary/10 text-primary text-xs flex items-center justify-center">
+                <div className="w-6 h-6 rounded-lg bg-primary/10 text-primary text-[10px] font-bold flex items-center justify-center">
                   {index + 1}
                 </div>
               </TableCell>
 
               {/* Department name */}
-              <TableCell className="font-medium">
+              <TableCell className="font-bold text-primary text-sm">
                 {dept.departmentName}
               </TableCell>
 
               {/* Visit count + progress bar */}
               <TableCell className="text-right">
-                <span className="font-semibold">
+                <span className="font-bold text-primary">
                   {dept.visitCount.toLocaleString()}
                 </span>
                 <div className="relative mt-1.5 h-1.5 w-full rounded-full bg-muted">
                   <div
-                    className="absolute inset-y-0 left-0 rounded-full bg-primary/60 transition-all duration-300"
+                    className="absolute inset-y-0 left-0 rounded-full bg-secondary transition-all duration-300"
                     style={{ width: `${percentage}%` }}
                   />
                 </div>
@@ -188,10 +187,10 @@ export function DepartmentTable() {
         })}
 
         {/* Total row */}
-        <TableRow className="border-t-2">
+        <TableRow className="border-t-2 bg-primary/5">
           <TableCell />
-          <TableCell className="font-bold">รวม</TableCell>
-          <TableCell className="text-right font-bold">
+          <TableCell className="font-bold text-primary uppercase text-xs">รวมทั้งหมด</TableCell>
+          <TableCell className="text-right font-bold text-primary">
             {totalVisits.toLocaleString()}
           </TableCell>
         </TableRow>

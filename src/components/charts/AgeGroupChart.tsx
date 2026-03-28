@@ -120,8 +120,9 @@ export function AgeGroupChart({
           <Tooltip content={<CustomTooltip />} />
           <Bar
             dataKey="count"
-            fill="hsl(var(--chart-4))"
+            fill="hsl(var(--chart-2))"
             radius={[4, 4, 0, 0]}
+            isAnimationActive={false}
           />
         </BarChart>
       </ResponsiveContainer>

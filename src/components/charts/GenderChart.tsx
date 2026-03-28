@@ -142,6 +142,7 @@ export function GenderChart({ data, isLoading, className }: GenderChartProps) {
             innerRadius={60}
             outerRadius={100}
             paddingAngle={2}
+            isAnimationActive={false}
           >
             {chartData.map((entry) => (
               <Cell

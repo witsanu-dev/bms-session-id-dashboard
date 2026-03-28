@@ -15,12 +15,15 @@ import { DateRangePicker } from '@/components/dashboard/DateRangePicker'
 import { GenderChart } from '@/components/charts/GenderChart'
 import { AgeGroupChart } from '@/components/charts/AgeGroupChart'
 import { PatientTypeChart } from '@/components/charts/PatientTypeChart'
+import { Building2 as HospIcon, CalendarDays } from 'lucide-react'
 import {
   Card,
   CardContent,
   CardHeader,
   CardTitle,
+  CardDescription,
 } from '@/components/ui/card'
+import { formatDate } from '@/utils/dateUtils'
 import type { PatientTypeDistribution } from '@/types'
 
 // ---------------------------------------------------------------------------
@@ -108,14 +111,24 @@ export default function Demographics() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Page header */}
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">
-          ข้อมูลประชากรและสิทธิ์การรักษา
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          ข้อมูลประชากรผู้ป่วยและการกระจายสิทธิ์การรักษา
-        </p>
+      {/* 1. Welcome Banner */}
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-3xl font-black tracking-tight text-primary">
+            ข้อมูลประชากรและสิทธิ์การรักษา
+          </h1>
+          <div className="mt-1 flex items-center gap-3 text-sm font-bold text-muted-foreground">
+            <span className="flex items-center gap-1.5 text-secondary">
+              <HospIcon className="h-4 w-4" />
+              โรงพยาบาลกมลาไสย
+            </span>
+            <span className="text-muted-foreground/30">•</span>
+            <span className="flex items-center gap-1.5 text-primary/80">
+              <CalendarDays className="h-4 w-4" />
+              {formatDate(new Date())}
+            </span>
+          </div>
+        </div>
       </div>
 
       {/* Date range picker */}
@@ -128,9 +141,10 @@ export default function Demographics() {
 
       {/* Two-column grid: Gender + Age Group */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>การกระจายเพศ</CardTitle>
+        <Card className="border-none shadow-sm ring-1 ring-primary/5">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg font-bold text-primary">การกระจายเพศ</CardTitle>
+            <CardDescription className="text-xs font-medium">สัดส่วนผู้เข้ารับบริการแยกตามเพศ</CardDescription>
           </CardHeader>
           <CardContent>
             <GenderChart
@@ -140,9 +154,10 @@ export default function Demographics() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>การกระจายกลุ่มอายุ</CardTitle>
+        <Card className="border-none shadow-sm ring-1 ring-primary/5">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg font-bold text-primary">การกระจายกลุ่มอายุ</CardTitle>
+            <CardDescription className="text-xs font-medium">สัดส่วนผู้เข้ารับบริการแยกตามช่วงอายุ</CardDescription>
           </CardHeader>
           <CardContent>
             <AgeGroupChart
@@ -154,9 +169,10 @@ export default function Demographics() {
       </div>
 
       {/* Full-width: Patient type / insurance distribution */}
-      <Card>
-        <CardHeader>
-          <CardTitle>การกระจายสิทธิ์การรักษา</CardTitle>
+      <Card className="border-none shadow-sm ring-1 ring-primary/5">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-lg font-bold text-primary">การกระจายสิทธิ์การรักษา</CardTitle>
+          <CardDescription className="text-xs font-medium">สัดส่วนผู้เข้ารับบริการแยกตามสิทธิ์สวัสดิการ</CardDescription>
         </CardHeader>
         <CardContent>
           <PatientTypeChart

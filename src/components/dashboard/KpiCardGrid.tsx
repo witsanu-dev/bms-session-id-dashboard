@@ -39,7 +39,7 @@ export function KpiCardGrid() {
         error={error?.message}
         onRetry={execute}
         description="จำนวนผู้ป่วยนอกวันนี้"
-        accentColor="text-blue-500"
+        accentColor="text-secondary"
         trend={{ value: 12, isPositive: true }}
       />
       <KpiCard
@@ -51,7 +51,7 @@ export function KpiCardGrid() {
         error={error?.message}
         onRetry={execute}
         description="จำนวนผู้ป่วยในปัจจุบัน"
-        accentColor="text-purple-500"
+        accentColor="text-amber-500"
         trend={{ value: 3, isPositive: true }}
       />
       <KpiCard
@@ -75,7 +75,7 @@ export function KpiCardGrid() {
         error={error?.message}
         onRetry={execute}
         description="จำนวนแผนกที่มีผู้ป่วยวันนี้"
-        accentColor="text-green-500"
+        accentColor="text-secondary"
         trend={{ value: 8, isPositive: true }}
       />
     </div>

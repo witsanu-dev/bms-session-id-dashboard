@@ -3,17 +3,18 @@
 // Professional navigation header with icons, user info, and connection status.
 // =============================================================================
 
-import { Link, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useBmsSessionContext } from '@/contexts/BmsSessionContext';
 import {
-  Activity,
   Building2,
   LayoutDashboard,
-  LogOut,
   TrendingUp,
+  User,
   Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { maskName } from '@/utils/pdpaUtils';
 
 // ---------------------------------------------------------------------------
 // Navigation tab definitions
@@ -37,30 +38,36 @@ const NAV_TABS: NavTab[] = [
 // ---------------------------------------------------------------------------
 
 export function AppHeader() {
-  const { session, disconnectSession } = useBmsSessionContext();
+  const context = useBmsSessionContext();
+  const session = context?.session;
   const location = useLocation();
+  const navigate = useNavigate();
 
   const databaseLabel =
     session?.databaseType === 'postgresql' ? 'PostgreSQL' : 'MySQL';
 
   // Extract user initials (first letter of name)
-  const userInitial = session?.userInfo.name?.charAt(0).toUpperCase() ?? '?';
+
 
   return (
-    <header className="sticky top-0 z-50 flex h-16 items-center justify-between bg-gradient-to-r from-slate-900 to-slate-800 px-6 shadow-lg">
+    <header className="fixed left-0 right-0 top-0 z-[10000] flex h-16 items-center justify-between border-b bg-white/80 px-8 shadow-sm backdrop-blur-md">
       {/* ----------------------------------------------------------------- */}
       {/* Left: Hospital icon + title                                       */}
       {/* ----------------------------------------------------------------- */}
       <div className="flex items-center gap-3">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10">
-          <Activity className="h-5 w-5 text-blue-400" />
+        <div className="flex shrink-0 items-center justify-center">
+          <img
+            src="https://kamalasai-hosp.moph.go.th/ita/kamalasai.png"
+            alt="Logo"
+            className="h-11 w-11 object-contain"
+          />
         </div>
         <div className="flex flex-col">
-          <h1 className="text-base font-bold leading-tight tracking-tight text-white">
+          <h1 className="text-lg font-bold leading-none tracking-tight text-primary">
             แดชบอร์ด BMS
           </h1>
-          <span className="text-[11px] leading-tight text-white/50">
-            สาธิตเซสชัน
+          <span className="mt-1 text-[12px] font-bold leading-none text-secondary">
+            โรงพยาบาลกมลาไสย
           </span>
         </div>
       </div>
@@ -68,7 +75,7 @@ export function AppHeader() {
       {/* ----------------------------------------------------------------- */}
       {/* Center: Navigation tabs with icons                                */}
       {/* ----------------------------------------------------------------- */}
-      <nav className="flex items-center gap-1">
+      <nav className="flex items-center gap-2">
         {NAV_TABS.map((tab) => {
           const isActive =
             tab.path === '/'
@@ -78,23 +85,26 @@ export function AppHeader() {
           const Icon = tab.icon;
 
           return (
-            <Link
+            <button
               key={tab.path}
-              to={tab.path}
-              className={
-                'relative flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition-all duration-200 ' +
-                (isActive
-                  ? 'text-white'
-                  : 'text-white/60 hover:text-white/90')
-              }
+              onClick={() => {
+                console.debug('[BMS Navigation] Command issued for:', tab.path);
+                navigate(tab.path);
+              }}
+              className={cn(
+                'relative flex items-center gap-1.5 rounded-md px-4 py-2 text-sm font-semibold transition-all duration-200 cursor-pointer',
+                isActive
+                  ? 'bg-secondary/10 text-secondary'
+                  : 'text-muted-foreground hover:bg-muted hover:text-primary'
+              )}
             >
-              <Icon className="h-4 w-4" />
+              <Icon className={cn('h-4 w-4', isActive ? 'text-secondary' : 'text-muted-foreground')} />
               {tab.label}
               {/* Active indicator bar */}
               {isActive && (
-                <span className="absolute bottom-0 left-2 right-2 h-0.5 rounded-full bg-blue-400" />
+                <span className="absolute -bottom-[13px] left-2 right-2 h-0.5 rounded-full bg-secondary" />
               )}
-            </Link>
+            </button>
           );
         })}
       </nav>
@@ -106,50 +116,41 @@ export function AppHeader() {
         {session && (
           <>
             {/* Connection status */}
-            <div className="flex items-center gap-2">
+            <div className="hidden items-center gap-2 lg:flex">
               <span className="relative flex h-2.5 w-2.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-75" />
-                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-green-500" />
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-secondary opacity-75" />
+                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-secondary" />
               </span>
-              <span className="text-xs font-medium text-white/80">
+              <span className="text-xs font-semibold text-secondary">
                 เชื่อมต่อแล้ว
               </span>
             </div>
 
             {/* Divider */}
-            <div className="h-6 w-px bg-white/15" />
+            <div className="hidden h-6 w-px bg-border lg:block" />
 
             {/* Database badge */}
-            <span className="inline-flex items-center rounded-md border border-white/20 bg-white/10 px-2.5 py-0.5 text-xs font-medium text-white/90 backdrop-blur">
+            <span className="inline-flex items-center rounded-md border border-secondary/20 bg-secondary/5 px-2.5 py-0.5 text-xs font-bold text-secondary">
               {databaseLabel}
             </span>
 
             {/* Divider */}
-            <div className="h-6 w-px bg-white/15" />
+            <div className="h-6 w-px bg-border" />
 
             {/* User avatar + info */}
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-white/20 text-sm font-semibold text-white">
-                {userInitial}
-              </div>
-              <div className="flex flex-col text-right">
-                <span className="text-sm font-medium leading-tight text-white">
-                  {session.userInfo.name}
+            <div className="flex items-center gap-3">
+              <div className="flex flex-col text-right sm:flex">
+                <span className="text-sm font-black leading-tight text-primary">
+                  {maskName(session.userInfo.name)}
                 </span>
-                <span className="text-[11px] leading-tight text-white/50">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
                   {session.userInfo.department}
                 </span>
               </div>
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-primary via-primary/90 to-teal-500 text-white shadow-md shadow-primary/20 ring-1 ring-white/20 transition-all hover:scale-105 hover:shadow-lg cursor-default">
+                <User className="h-5 w-5" />
+              </div>
             </div>
-
-            {/* Disconnect button */}
-            <button
-              onClick={disconnectSession}
-              className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-white/60 transition-colors duration-200 hover:bg-white/10 hover:text-white"
-            >
-              <LogOut className="h-4 w-4" />
-              ยกเลิกการเชื่อมต่อ
-            </button>
           </>
         )}
       </div>

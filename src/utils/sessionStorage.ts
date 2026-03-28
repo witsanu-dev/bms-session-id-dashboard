@@ -6,7 +6,7 @@
 export const BMS_SESSION_COOKIE_NAME = 'bms-session-id';
 
 /** Number of days before the session cookie expires */
-export const COOKIE_EXPIRY_DAYS = 7;
+export const COOKIE_EXPIRY_DAYS = 30;
 
 // ---------------------------------------------------------------------------
 // Cookie helpers

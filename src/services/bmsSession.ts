@@ -25,10 +25,88 @@ export const PASTE_JSON_URL = 'https://hosxp.net/phapi/PasteJSON';
 export const APP_IDENTIFIER = 'BMS.Dashboard.React';
 
 /** Timeout (ms) when retrieving the session payload. */
-export const SESSION_TIMEOUT_MS = 30_000;
+export const SESSION_TIMEOUT_MS = 10_000;
 
 /** Timeout (ms) when executing a SQL query via the BMS API. */
-export const QUERY_TIMEOUT_MS = 60_000;
+export const QUERY_TIMEOUT_MS = 90_000;
+
+// ---------------------------------------------------------------------------
+// Proxy Utilities
+// ---------------------------------------------------------------------------
+
+/**
+ * Dynamically discover the proxy URL for Production.
+ */
+function getProxyUrl(): string {
+  const path = window.location.pathname;
+  const lastSlash = path.lastIndexOf('/');
+  const base = lastSlash !== -1 ? path.substring(0, lastSlash) : '';
+  const cleanBase = base === '/' ? '' : base;
+  return `${cleanBase}/api/proxy.php`;
+}
+
+/**
+ * Perform a fetch with active proxy fallback.
+ */
+async function resilientFetch(
+  targetUrl: string,
+  options: RequestInit
+): Promise<Response> {
+  const isDev = import.meta.env.DEV;
+  const isHttpsMismatch = window.location.protocol === 'https:' && targetUrl.startsWith('http:');
+  const isTunnelUrl = targetUrl.includes('tunnel.hosxp.net');
+  const proxyUrl = getProxyUrl();
+
+  const doFetch = async (proxy: boolean) => {
+    let url = targetUrl;
+    const headers = new Headers(options.headers || {});
+
+    if (proxy) {
+      if (isDev) {
+        // DEV MODE: Use Vite Proxy bridge defined in vite.config.ts
+        if (targetUrl.includes('tunnel.hosxp.net')) {
+          url = targetUrl.replace(/^https?:\/\/[^/]+/, '/bms-proxy');
+        } else if (targetUrl.includes('hosxp.net')) {
+          url = targetUrl.replace(/^https?:\/\/hosxp.net/, '/session-proxy');
+        } else {
+          url = proxyUrl; // Fallback to local PHP if configured
+        }
+      } else {
+        // PRODUCTION: Use PHP Proxy bridge
+        url = proxyUrl;
+        headers.set('X-BMS-Target-URL', targetUrl);
+      }
+      console.log(`[BMS] Routed via Proxy (${isDev ? 'Vite' : 'PHP'}): ${url}`);
+    }
+
+    return await fetch(url, { ...options, headers });
+  };
+
+  // 1. Force Proxy for problematic connections:
+  if (isHttpsMismatch || isTunnelUrl) {
+    try {
+      const response = await doFetch(true);
+      if (response.ok) return response;
+    } catch (e) {
+      console.warn('[BMS] Proxy attempt failed, trying direct...', e);
+    }
+  }
+
+  // 2. Direct Fallback:
+  try {
+    const response = await doFetch(false);
+    const contentType = response.headers.get('content-type');
+    const isLikelyRawPhp = isDev && contentType?.includes('text/html') && !proxyUrl.includes('localhost');
+
+    if (!response.ok || isLikelyRawPhp) {
+      return await doFetch(true);
+    }
+    return response;
+  } catch (err) {
+    console.debug('[BMS] Direct failure, retrying via proxy...', err);
+    return await doFetch(true);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Session retrieval
@@ -36,43 +114,32 @@ export const QUERY_TIMEOUT_MS = 60_000;
 
 /**
  * Fetch the BMS session payload for the given session ID.
- *
- * @throws {Error} On network failure or non-OK HTTP status.
  */
 export async function retrieveBmsSession(sessionId: string): Promise<BmsSessionResponse> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), SESSION_TIMEOUT_MS);
 
   try {
-    const url = `${PASTE_JSON_URL}?Action=GET&code=${sessionId}`;
-    const response = await fetch(url, { signal: controller.signal });
+    const targetUrl = `${PASTE_JSON_URL}?Action=GET&code=${sessionId}`;
+    const response = await resilientFetch(targetUrl, { signal: controller.signal });
 
     if (!response.ok) {
-      throw new Error(
-        `Failed to retrieve session (HTTP ${response.status}). ` +
-          'Please verify your session ID and try again.',
-      );
+      throw new Error(`Session service returned status ${response.status}.`);
+    }
+
+    const contentType = response.headers.get('content-type');
+    if (!contentType || !contentType.includes('application/json')) {
+      throw new Error('รูปแบบข้อมูลเซสชันไม่ถูกต้อง (ไม่ใช่ JSON) กรุณายืนยันการเชื่อมต่ออินเทอร์เน็ต');
     }
 
     const data: BmsSessionResponse = await response.json() as BmsSessionResponse;
     return data;
   } catch (error: unknown) {
     if (error instanceof DOMException && error.name === 'AbortError') {
-      throw new Error(
-        `Session retrieval timed out after ${SESSION_TIMEOUT_MS / 1000} seconds. ` +
-          'Please check your network connection and try again.',
-      );
+      throw new Error('การค้นหาเซสชันล่าช้าเกินไป กรุณาตรวจสอบรหัสเซสชัน');
     }
-
-    // Re-throw our own errors as-is
-    if (error instanceof Error && error.message.startsWith('Failed to retrieve session')) {
-      throw error;
-    }
-
-    throw new Error(
-      'Unable to connect to the session service. ' +
-        'Please check your internet connection and try again.',
-    );
+    console.error('[BMS Session Load Error]', error);
+    throw new Error((error instanceof Error) ? error.message : 'ไม่พบเซสชัน กรุณาเชื่อมต่อ VPN หรือตรวจสอบรหัสผ่าน');
   } finally {
     clearTimeout(timeoutId);
   }
@@ -82,45 +149,24 @@ export async function retrieveBmsSession(sessionId: string): Promise<BmsSessionR
 // Config & info extraction
 // ---------------------------------------------------------------------------
 
-/**
- * Build a {@link ConnectionConfig} from the raw session response.
- *
- * @throws {Error} When required fields (API URL, bearer token) are missing.
- */
 export function extractConnectionConfig(response: BmsSessionResponse): ConnectionConfig {
   const userInfo = response.result?.user_info;
-
   const apiUrl = userInfo?.bms_url;
-  if (!apiUrl) {
-    throw new Error(
-      'BMS API URL is missing from the session response. ' +
-        'Please reconnect with a valid session ID.',
-    );
-  }
+  if (!apiUrl) throw new Error('BMS API URL is missing.');
 
   const bearerToken = userInfo?.bms_session_code ?? response.result?.key_value;
-  if (!bearerToken) {
-    throw new Error(
-      'Bearer token is missing from the session response. ' +
-        'Please reconnect with a valid session ID.',
-    );
-  }
+  if (!bearerToken) throw new Error('Bearer token is missing.');
 
   return {
     apiUrl,
     bearerToken,
     appIdentifier: APP_IDENTIFIER,
-    databaseType: 'mysql', // default; updated after VERSION query
+    databaseType: 'mysql',
   };
 }
 
-/**
- * Map the raw snake_case user-info payload to the camelCase
- * {@link UserInfo} interface.
- */
 export function extractUserInfo(response: BmsSessionResponse): UserInfo {
   const raw = response.result?.user_info;
-
   return {
     name: raw?.name ?? '',
     position: raw?.position ?? '',
@@ -131,31 +177,20 @@ export function extractUserInfo(response: BmsSessionResponse): UserInfo {
     location: raw?.location ?? '',
     isHrAdmin: raw?.is_hr_admin ?? false,
     isDirector: raw?.is_director ?? false,
+    isAdmin: raw?.is_hr_admin || raw?.is_director || false,
+    accessRight: (raw as any)?.access_right ?? (raw as any)?.accessright ?? '',
   };
 }
 
-/**
- * Extract system-level metadata from the session response.
- */
 export function extractSystemInfo(response: BmsSessionResponse): SystemInfo {
   const raw = response.result?.system_info;
-
-  return {
-    version: raw?.version ?? '',
-    environment: raw?.environment ?? '',
-  };
+  return { version: raw?.version ?? '', environment: raw?.environment ?? '' };
 }
 
 // ---------------------------------------------------------------------------
 // SQL execution
 // ---------------------------------------------------------------------------
 
-/**
- * Execute an arbitrary SQL statement against the BMS API and return the raw
- * response.
- *
- * @throws {Error} On network failure, HTTP errors, or timeout.
- */
 export async function executeSqlViaApi(
   sql: string,
   config: ConnectionConfig,
@@ -164,46 +199,38 @@ export async function executeSqlViaApi(
   const timeoutId = setTimeout(() => controller.abort(), QUERY_TIMEOUT_MS);
 
   try {
-    const response = await fetch(`${config.apiUrl}/api/sql`, {
+    const targetUrl = `${config.apiUrl}/api/sql`;
+    const response = await resilientFetch(targetUrl, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${config.bearerToken}`,
         'Content-Type': 'application/json',
+        'Authorization': `Bearer ${config.bearerToken}`,
       },
-      body: JSON.stringify({ sql, app: config.appIdentifier }),
+      body: JSON.stringify({ sql, app: APP_IDENTIFIER }),
       signal: controller.signal,
     });
 
     if (response.status === 501) {
-      throw new Error('Session unauthorized. Please reconnect with a valid session ID.');
+      throw new Error('Session unauthorized. Please reconnect.');
     }
 
     if (!response.ok) {
-      throw new Error(
-        `SQL API returned HTTP ${response.status}. ` +
-          'Please check the BMS service status and try again.',
-      );
+      throw new Error(`BMS API Error ${response.status}: ${response.statusText}`);
+    }
+
+    const contentType = response.headers.get('content-type');
+    if (!contentType || !contentType.includes('application/json')) {
+      throw new Error('เซิร์ฟเวอร์ตอบกลับไม่ถูกต้อง (ไม่ใช่ JSON) กรุณายืนยันการเชื่อมต่อเครือข่าย');
     }
 
     const data: SqlApiResponse = await response.json() as SqlApiResponse;
     return data;
   } catch (error: unknown) {
     if (error instanceof DOMException && error.name === 'AbortError') {
-      throw new Error('Query timed out after 60 seconds. Try a simpler query.');
+      throw new Error(`คำสั่ง SQL ใช้เวลานานเกินไป (${QUERY_TIMEOUT_MS / 1000}s) โปรดลดขนาดช่วงวันที่ค้นหา`);
     }
-
-    // Re-throw our own actionable errors as-is
-    if (error instanceof Error && (
-      error.message.startsWith('Session unauthorized') ||
-      error.message.startsWith('SQL API returned') ||
-      error.message.startsWith('Query timed out')
-    )) {
-      throw error;
-    }
-
-    throw new Error(
-      'Unable to connect to the BMS API. Please check your connection.',
-    );
+    console.error('[BMS Query Error]', error);
+    throw new Error((error instanceof Error) ? error.message : 'ขัดข้องขณะดึงข้อมูลจากโรงพยาบาล');
   } finally {
     clearTimeout(timeoutId);
   }
@@ -213,27 +240,12 @@ export async function executeSqlViaApi(
 // Database type detection
 // ---------------------------------------------------------------------------
 
-/**
- * Query the remote database for its version string and determine the
- * {@link DatabaseType}.
- *
- * Falls back to `'mysql'` when detection fails (e.g. network error or
- * unexpected response shape).
- */
 export async function detectDatabaseType(config: ConnectionConfig): Promise<DatabaseType> {
   try {
     const response = await executeSqlViaApi('SELECT VERSION() as version', config);
-
     const versionRow = response.data?.[0];
-    if (!versionRow) {
-      return 'mysql';
-    }
-
+    if (!versionRow) return 'mysql';
     const versionString = String(versionRow['version'] ?? versionRow['VERSION'] ?? '');
-    if (!versionString) {
-      return 'mysql';
-    }
-
     return queryBuilder.detectDatabaseType(versionString);
   } catch {
     return 'mysql';

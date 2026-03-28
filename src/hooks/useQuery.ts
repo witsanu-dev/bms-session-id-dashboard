@@ -13,6 +13,7 @@ interface UseQueryResult<T> {
   error: Error | null
   state: QueryState
   isLoading: boolean
+  isFetching: boolean
   isError: boolean
   isSuccess: boolean
   execute: () => Promise<void>
@@ -24,6 +25,7 @@ export function useQuery<T>(options: UseQueryOptions<T>): UseQueryResult<T> {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<Error | null>(null)
   const [state, setState] = useState<QueryState>('idle')
+  const [isFetching, setIsFetching] = useState(false)
   const mountedRef = useRef(true)
 
   useEffect(() => {
@@ -34,7 +36,10 @@ export function useQuery<T>(options: UseQueryOptions<T>): UseQueryResult<T> {
   }, [])
 
   const execute = useCallback(async () => {
-    setState('loading')
+    if (data === null) {
+      setState('loading')
+    }
+    setIsFetching(true)
     setError(null)
     try {
       const result = await queryFn()
@@ -48,13 +53,18 @@ export function useQuery<T>(options: UseQueryOptions<T>): UseQueryResult<T> {
       setError(error)
       setState('error')
       onError?.(error)
+    } finally {
+      if (mountedRef.current) {
+        setIsFetching(false)
+      }
     }
-  }, [queryFn, onSuccess, onError])
+  }, [queryFn, onSuccess, onError, data])
 
   const reset = useCallback(() => {
     setData(null)
     setError(null)
     setState('idle')
+    setIsFetching(false)
   }, [])
 
   useEffect(() => {
@@ -67,7 +77,8 @@ export function useQuery<T>(options: UseQueryOptions<T>): UseQueryResult<T> {
     data,
     error,
     state,
-    isLoading: state === 'loading',
+    isLoading: state === 'loading' && data === null,
+    isFetching,
     isError: state === 'error',
     isSuccess: state === 'success',
     execute,

@@ -19,6 +19,8 @@ import {
   BarChart3,
   Stethoscope,
   Building2,
+  Trophy,
+  Medal,
 } from 'lucide-react'
 import {
   ResponsiveContainer,
@@ -26,6 +28,11 @@ import {
   Bar,
   XAxis,
   Tooltip,
+  LabelList,
+  CartesianGrid,
+  ReferenceLine,
+  Cell,
+  Label,
 } from 'recharts'
 import {
   Card,
@@ -46,8 +53,10 @@ import {
   getWeeklyMiniTrend,
   getTopDoctorsThisMonth,
   getRecentVisits,
+  getDepartmentWorkload,
 } from '@/services/kpiService'
 import { formatDate, formatDateTime } from '@/utils/dateUtils'
+import { maskName } from '@/utils/pdpaUtils'
 import { cn } from '@/lib/utils'
 
 function formatExpiryDays(seconds: number): string {
@@ -148,6 +157,17 @@ export default function Overview() {
     enabled: isConnected,
   })
 
+  const departmentWorkloadFn = useCallback(
+    () => getDepartmentWorkload(connectionConfig!, session!.databaseType),
+    [connectionConfig, session],
+  )
+  const {
+    data: departmentWorkload,
+  } = useQuery<Awaited<ReturnType<typeof getDepartmentWorkload>>>({
+    queryFn: departmentWorkloadFn,
+    enabled: isConnected,
+  })
+
   // ---------------------------------------------------------------------------
   // Derived values
   // ---------------------------------------------------------------------------
@@ -155,6 +175,25 @@ export default function Overview() {
     () => weeklyTrend?.reduce((sum, d) => sum + d.visitCount, 0) ?? 0,
     [weeklyTrend],
   )
+
+  const weeklyAvg = useMemo(
+    () => (weeklyTrend && weeklyTrend.length > 0) ? Math.round(weeklyTotal / weeklyTrend.length) : 0,
+    [weeklyTotal, weeklyTrend]
+  )
+
+  const peakVisit = useMemo(() => {
+    if (!weeklyTrend || weeklyTrend.length === 0) return { day: '', value: 0 };
+    const peak = [...weeklyTrend].sort((a, b) => b.visitCount - a.visitCount)[0];
+    return { day: peak.date, value: peak.visitCount };
+  }, [weeklyTrend])
+
+  const deptCounts = useMemo(() => {
+    const counts: Record<string, number> = {}
+    departmentWorkload?.forEach(d => {
+      counts[d.departmentCode] = d.visitCount
+    })
+    return counts
+  }, [departmentWorkload])
 
   // ---------------------------------------------------------------------------
   // Mini stat card definitions
@@ -182,12 +221,12 @@ export default function Overview() {
         icon: <BarChart3 className="h-4 w-4" />,
       },
       {
-        label: 'แพทย์ทั้งหมด',
+        label: 'แพทย์ผู้เชี่ยวชาญ',
         value: overviewStats?.totalDoctors,
         icon: <Stethoscope className="h-4 w-4" />,
       },
       {
-        label: 'แผนกทั้งหมด',
+        label: 'แผนกที่ให้บริการ',
         value: overviewStats?.totalDepartments,
         icon: <Building2 className="h-4 w-4" />,
       },
@@ -203,7 +242,7 @@ export default function Overview() {
     label: string
     value: string | React.ReactNode
   }> = session
-    ? [
+      ? [
         {
           icon: <Database className="h-4 w-4" />,
           label: 'ประเภทฐานข้อมูล',
@@ -259,7 +298,7 @@ export default function Overview() {
           ),
         },
       ]
-    : []
+      : []
 
   // ---------------------------------------------------------------------------
   // Render
@@ -271,32 +310,32 @@ export default function Overview() {
       {/* ------------------------------------------------------------------- */}
       <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">
+          <h1 className="text-3xl font-black tracking-tight text-primary">
             ภาพรวมแดชบอร์ด
           </h1>
-          <div className="mt-1 flex items-center gap-3 text-sm text-muted-foreground">
-            <span className="flex items-center gap-1.5">
-              <CalendarDays className="h-3.5 w-3.5" />
-              {today}
+          <div className="mt-1 flex items-center gap-3 text-sm font-bold text-muted-foreground">
+            <span className="flex items-center gap-1.5 text-secondary">
+              <Building2 className="h-4 w-4" />
+              โรงพยาบาลกมลาไสย
             </span>
-            <span className="text-muted-foreground/40">|</span>
-            <span className="flex items-center gap-1.5">
-              <Clock className="h-3.5 w-3.5" />
-              อัปเดตล่าสุด {formatDateTime(lastUpdated)}
+            <span className="text-muted-foreground/30">•</span>
+            <span className="flex items-center gap-1.5 text-primary/80">
+              <CalendarDays className="h-4 w-4" />
+              {today}
             </span>
           </div>
         </div>
         <Button
           variant="outline"
           size="sm"
-          className="mt-2 gap-1.5 sm:mt-0"
+          className="mt-2 gap-1.5 border-primary/20 bg-white font-bold text-primary shadow-sm transition-all hover:bg-primary/5 sm:mt-0"
           onClick={handleRefresh}
           disabled={isRefreshing}
         >
           <RefreshCw
             className={cn('h-3.5 w-3.5', isRefreshing && 'animate-spin')}
           />
-          รีเฟรช
+          รีเฟรชข้อมูล
         </Button>
       </div>
 
@@ -310,19 +349,21 @@ export default function Overview() {
       {/* ------------------------------------------------------------------- */}
       <div className="grid grid-cols-3 gap-3 lg:grid-cols-6">
         {miniStats.map((stat) => (
-          <Card key={stat.label} className="p-3">
-            <CardContent className="flex flex-col items-start gap-1.5 p-0">
-              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-muted text-muted-foreground">
+          <Card key={stat.label} className="border-none bg-white p-3.5 shadow-sm ring-1 ring-primary/5 transition-all hover:bg-slate-50">
+            <CardContent className="flex items-center gap-3 p-0">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/5 text-primary shadow-sm">
                 {stat.icon}
               </div>
-              <p className="text-xs text-muted-foreground">{stat.label}</p>
-              {isStatsLoading ? (
-                <Skeleton className="h-6 w-16" />
-              ) : (
-                <p className="text-lg font-bold">
-                  {stat.value?.toLocaleString() ?? '0'}
-                </p>
-              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">{stat.label}</p>
+                {isStatsLoading ? (
+                  <Skeleton className="mt-1 h-5 w-16" />
+                ) : (
+                  <p className="text-base font-black tracking-tight text-primary">
+                    {stat.value?.toLocaleString() ?? '0'}
+                  </p>
+                )}
+              </div>
             </CardContent>
           </Card>
         ))}
@@ -333,59 +374,131 @@ export default function Overview() {
       {/* ------------------------------------------------------------------- */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
         {/* Left: Weekly Visit Trend (3/5 width) */}
-        <Card className="lg:col-span-3">
-          <CardHeader>
-            <CardTitle className="text-lg">การเข้ารับบริการสัปดาห์นี้</CardTitle>
-            <CardDescription>
-              {isTrendLoading
-                ? 'กำลังโหลดข้อมูลแนวโน้ม...'
-                : `${weeklyTotal.toLocaleString()} จำนวนการเข้ารับบริการใน 7 วันที่ผ่านมา`}
-            </CardDescription>
+        <Card className="border-none shadow-sm ring-1 ring-primary/5 lg:col-span-3">
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="text-lg font-bold text-primary">การเข้ารับบริการสัปดาห์นี้</CardTitle>
+                <div className="flex items-center gap-2 mt-1">
+                  <span className="inline-flex items-center rounded-full bg-secondary/10 px-2.5 py-0.5 text-sm font-bold text-secondary">
+                    {isTrendLoading ? '...' : weeklyTotal.toLocaleString()}
+                  </span>
+                  <span className="text-xs font-semibold text-muted-foreground/60">
+                    จำนวนการเข้ารับบริการใน 7 วันที่ผ่านมา
+                  </span>
+                </div>
+              </div>
+
+              {/* Enhanced Analytics Badges */}
+              {!isTrendLoading && weeklyTrend && (
+                <div className="hidden sm:flex gap-4">
+                  <div className="text-right">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground/60">เฉลี่ยต่อวัน</p>
+                    <p className="text-sm font-black text-primary">{weeklyAvg.toLocaleString()}</p>
+                  </div>
+                  <div className="text-right border-l pl-4 border-slate-100">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground/60">ยอดสูงสุด</p>
+                    <p className="text-sm font-black text-emerald-600">{peakVisit.value.toLocaleString()}</p>
+                  </div>
+                </div>
+              )}
+            </div>
           </CardHeader>
           <CardContent>
             {isTrendLoading ? (
-              <div className="flex h-[200px] items-center justify-center">
-                <Skeleton className="h-[180px] w-full" />
+              <div className="flex h-[350px] items-center justify-center">
+                <Skeleton className="h-[330px] w-full" />
               </div>
             ) : weeklyTrend && weeklyTrend.length > 0 ? (
-              <ResponsiveContainer width="100%" height={200}>
-                <BarChart data={weeklyTrend}>
+              <ResponsiveContainer width="100%" height={350}>
+                <BarChart data={weeklyTrend} margin={{ top: 35, right: 10, left: 10, bottom: 0 }} barCategoryGap="25%">
+                  <defs>
+                    <linearGradient id="barGradient" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="hsl(var(--secondary))" stopOpacity={1} />
+                      <stop offset="100%" stopColor="hsl(var(--secondary))" stopOpacity={0.6} />
+                    </linearGradient>
+                    <linearGradient id="peakGradient" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#10b981" stopOpacity={1} />
+                      <stop offset="100%" stopColor="#059669" stopOpacity={0.7} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--muted-foreground))" strokeOpacity={0.06} />
                   <XAxis
                     dataKey="date"
                     tickFormatter={(val: string) => {
-                      // Show just day part (e.g. "Mar 15")
-                      const parts = val.split('-')
-                      if (parts.length === 3) {
-                        const d = new Date(val)
-                        return d.toLocaleDateString('en-US', {
-                          month: 'short',
-                          day: 'numeric',
-                        })
-                      }
-                      return val
+                      const d = new Date(val);
+                      return d.toLocaleDateString('th-TH', { weekday: 'short' });
                     }}
-                    tick={{ fontSize: 11 }}
+                    tick={{ fontSize: 11, fontWeight: 700, fill: 'hsl(var(--muted-foreground))' }}
                     axisLine={false}
                     tickLine={false}
+                    dy={10}
                   />
                   <Tooltip
-                    formatter={((value: unknown) => [Number(value).toLocaleString(), 'ครั้ง']) as never}
-                    labelFormatter={((label: unknown) => `วันที่: ${String(label)}`) as never}
-                    contentStyle={{
-                      borderRadius: '8px',
-                      border: '1px solid hsl(var(--border))',
-                      background: 'hsl(var(--card))',
-                      fontSize: '12px',
+                    cursor={{ fill: 'hsl(var(--primary))', fillOpacity: 0.03 }}
+                    content={({ active, payload, label }) => {
+                      if (active && payload && payload.length) {
+                        const val = Number(payload[0].value);
+                        const diff = val - weeklyAvg;
+                        const isAbove = diff >= 0;
+                        return (
+                          <div className="rounded-2xl border-none bg-white p-4 shadow-2xl ring-1 ring-slate-100">
+                            <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">{label ? formatDate(String(label)) : '-'}</p>
+                            <div className="flex items-baseline gap-2">
+                              <p className="text-2xl font-black text-primary">{val.toLocaleString()}</p>
+                              <p className="text-xs font-bold text-slate-500">ครั้ง</p>
+                            </div>
+                            <div className={`mt-2 flex items-center gap-1 text-[10px] font-bold ${isAbove ? 'text-emerald-600' : 'text-rose-500'}`}>
+                              {isAbove ? '↑' : '↓'} {Math.abs(diff).toLocaleString()} จากค่าเฉลี่ย
+                            </div>
+                          </div>
+                        );
+                      }
+                      return null;
                     }}
                   />
+
+                  {/* Analytical Reference Line */}
+                  <ReferenceLine
+                    y={weeklyAvg}
+                    stroke="hsl(var(--primary))"
+                    strokeDasharray="5 5"
+                    strokeOpacity={0.3}
+                  >
+                    <Label
+                      value="เส้นค่าเฉลี่ย"
+                      position="left"
+                      fill="hsl(var(--primary))"
+                      fontSize={9}
+                      fontWeight="900"
+                      offset={10}
+                    />
+                  </ReferenceLine>
+
                   <Bar
                     dataKey="visitCount"
-                    fill="hsl(var(--primary))"
-                    radius={[4, 4, 0, 0]}
-                    maxBarSize={48}
-                  />
+                    radius={[8, 8, 0, 0]}
+                    isAnimationActive={false}
+                  >
+                    {weeklyTrend.map((entry, index) => (
+                      <Cell
+                        key={`cell-${index}`}
+                        fill={entry.date === peakVisit.day ? 'url(#peakGradient)' : 'url(#barGradient)'}
+                      />
+                    ))}
+                    <LabelList
+                      dataKey="visitCount"
+                      position="top"
+                      fill="hsl(var(--primary))"
+                      fontSize={11}
+                      fontWeight="900"
+                      offset={12}
+                    />
+                  </Bar>
                 </BarChart>
               </ResponsiveContainer>
+
+
             ) : (
               <div className="flex h-[200px] items-center justify-center text-sm text-muted-foreground">
                 ไม่มีข้อมูลการเข้ารับบริการใน 7 วันที่ผ่านมา
@@ -395,9 +508,9 @@ export default function Overview() {
         </Card>
 
         {/* Right: Top Doctors This Month (2/5 width) */}
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="text-lg">แพทย์ยอดนิยมในเดือนนี้</CardTitle>
+        <Card className="shadow-sm ring-1 ring-primary/5 lg:col-span-2">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg font-bold text-primary">แพทย์ยอดนิยม (เดือนนี้)</CardTitle>
             <CardDescription>เรียงตามจำนวนผู้ป่วย</CardDescription>
           </CardHeader>
           <CardContent>
@@ -413,22 +526,43 @@ export default function Overview() {
               </div>
             ) : topDoctors && topDoctors.length > 0 ? (
               <div className="space-y-3">
-                {topDoctors.map((doc, index) => (
-                  <div
-                    key={doc.doctorCode}
-                    className="flex items-center gap-3"
-                  >
-                    <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-medium text-primary">
-                      {index + 1}
+                {topDoctors.map((doc, index) => {
+                  const rank = index + 1;
+                  const getRankIcon = () => {
+                    if (rank === 1) return <Trophy className="h-4 w-4 text-amber-500" />;
+                    if (rank === 2) return <Medal className="h-4 w-4 text-slate-400" />;
+                    if (rank === 3) return <Medal className="h-4 w-4 text-orange-400" />;
+                    return <span className="text-xs font-bold text-muted-foreground/60">{rank}</span>;
+                  };
+
+                  return (
+                    <div
+                      key={doc.doctorCode}
+                      className="group flex items-center gap-3 rounded-lg p-1.5 transition-all hover:bg-muted"
+                    >
+                      <div className={cn(
+                        "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg shadow-sm ring-1 ring-inset transition-transform duration-300 group-hover:scale-110",
+                        rank === 1 ? "bg-amber-50 ring-amber-500/20" :
+                          rank === 2 ? "bg-slate-50 ring-slate-500/20" :
+                            rank === 3 ? "bg-orange-50 ring-orange-500/20" :
+                              "bg-muted ring-border"
+                      )}>
+                        {getRankIcon()}
+                      </div>
+                      <span className="min-w-0 flex-1 truncate text-sm font-bold text-primary">
+                        {maskName(doc.doctorName)}
+                      </span>
+                      <div className="flex flex-col items-end">
+                        <span className="text-sm font-black text-primary">
+                          {doc.patientCount.toLocaleString()}
+                        </span>
+                        <span className="text-[10px] font-bold uppercase text-muted-foreground/60">
+                          Cases
+                        </span>
+                      </div>
                     </div>
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium">
-                      {doc.doctorName}
-                    </span>
-                    <span className="shrink-0 text-sm font-semibold text-muted-foreground">
-                      {doc.patientCount.toLocaleString()}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">
@@ -444,11 +578,11 @@ export default function Overview() {
       {/* ------------------------------------------------------------------- */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Left: Department Workload (2/3 width) */}
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="text-lg">ปริมาณงานแผนก</CardTitle>
-            <CardDescription>
-              สัดส่วนการเข้ารับบริการวันนี้แยกตามแผนก
+        <Card className="shadow-sm ring-1 ring-primary/5 lg:col-span-2">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg font-bold text-primary">ปริมาณงานแยกตามแผนก</CardTitle>
+            <CardDescription className="text-xs">
+              สัดส่วนการเข้ารับบริการประจำวันที่ {today}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -457,10 +591,19 @@ export default function Overview() {
         </Card>
 
         {/* Right: Recent Visits (1/3 width) */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">การเข้ารับบริการล่าสุด</CardTitle>
-            <CardDescription>10 รายการล่าสุดที่บันทึก</CardDescription>
+        <Card className="shadow-sm ring-1 ring-primary/5">
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="text-lg font-bold text-primary">กิจกรรมล่าสุด</CardTitle>
+                <CardDescription className="text-xs">10 ลำดับการลงทะเบียนล่าสุด</CardDescription>
+              </div>
+              {!isStatsLoading && overviewStats && (
+                <Badge variant="outline" className="border-secondary/20 bg-secondary/5 text-secondary font-bold">
+                  วันนี้ {overviewStats.totalVisitsToday.toLocaleString()} ราย
+                </Badge>
+              )}
+            </div>
           </CardHeader>
           <CardContent>
             {isVisitsLoading ? (
@@ -489,13 +632,21 @@ export default function Overview() {
                       {formatVisitTime(visit.vsttime)}
                     </Badge>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">
+                      <p className="truncate text-sm font-bold text-primary">
                         {visit.departmentName}
                       </p>
                       <p className="truncate text-xs text-muted-foreground">
-                        {visit.doctorName}
+                        {maskName(visit.doctorName)}
                       </p>
                     </div>
+                    {deptCounts[visit.departmentCode] !== undefined && (
+                      <div className="flex flex-col items-end shrink-0">
+                        <span className="text-sm font-black text-secondary">
+                          {deptCounts[visit.departmentCode].toLocaleString()}
+                        </span>
+                        <span className="text-[10px] font-bold uppercase text-muted-foreground/50">ราย</span>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -513,10 +664,10 @@ export default function Overview() {
       {/* ------------------------------------------------------------------- */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Session Info Card */}
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="text-lg">ข้อมูลเซสชัน</CardTitle>
-            <CardDescription>รายละเอียดการเชื่อมต่อ</CardDescription>
+        <Card className="shadow-sm ring-1 ring-primary/5 lg:col-span-2">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg font-bold text-primary">ข้อมูลการเชื่อมต่อระบบ</CardTitle>
+            <CardDescription className="text-xs">รายละเอียดเซสชันและฐานข้อมูล HOSxP</CardDescription>
           </CardHeader>
           <CardContent>
             {session ? (
@@ -554,11 +705,11 @@ export default function Overview() {
               <Globe className="h-3 w-3" />
               API: {truncateUrl(session.apiUrl)}
             </span>
-            <span className="flex items-center gap-1.5">
+            <span className="flex items-center gap-1.5 font-bold">
               <Clock className="h-3 w-3" />
-              เชื่อมต่อเมื่อ: {formatDateTime(session.connectedAt)}
+              อัปเดตล่าสุด: {formatDateTime(lastUpdated)}
             </span>
-            <span className="flex items-center gap-1.5">
+            <span className="flex items-center gap-1.5 font-bold">
               <Database className="h-3 w-3" />
               {session.databaseType.toUpperCase()}
             </span>

@@ -76,9 +76,9 @@ export function DepartmentChart({
   const chartHeight = Math.max(300, data.length * 40)
 
   return (
-    <Card className={cn(className)}>
-      <CardHeader>
-        <CardTitle className="text-sm font-medium">รายละเอียดการเข้ารับบริการแยกตามแผนก</CardTitle>
+    <Card className={cn("border-none shadow-sm ring-1 ring-primary/5", className)}>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-lg font-bold text-primary">สถิติการใช้บริการแยกตามแผนก</CardTitle>
       </CardHeader>
       <CardContent>
         <ResponsiveContainer width="100%" height={chartHeight}>
@@ -96,7 +96,7 @@ export function DepartmentChart({
             <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
             <XAxis
               type="number"
-              tick={{ fontSize: 12 }}
+              tick={{ fontSize: 11 }}
               tickLine={false}
               axisLine={false}
               allowDecimals={false}
@@ -104,7 +104,7 @@ export function DepartmentChart({
             <YAxis
               type="category"
               dataKey="departmentName"
-              tick={{ fontSize: 12 }}
+              tick={{ fontSize: 11 }}
               tickLine={false}
               axisLine={false}
               width={150}
@@ -116,14 +116,16 @@ export function DepartmentChart({
                 borderRadius: '8px',
                 border: '1px solid hsl(var(--border))',
                 backgroundColor: 'hsl(var(--popover))',
-                color: 'hsl(var(--popover-foreground))',
+                boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
+                fontSize: '12px'
               }}
             />
             <Bar
               dataKey="visitCount"
-              fill="hsl(var(--chart-3))"
-              radius={[0, 4, 4, 0]}
+              fill="hsl(var(--chart-2))"
+              radius={[0, 6, 6, 0]}
               cursor="pointer"
+              isAnimationActive={false}
             />
           </BarChart>
         </ResponsiveContainer>

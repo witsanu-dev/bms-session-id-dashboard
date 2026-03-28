@@ -14,10 +14,12 @@ import {
   executeSqlViaApi,
   detectDatabaseType,
 } from '@/services/bmsSession'
+import { checkAdminAccess } from '@/services/kpiService'
 import {
   setSessionCookie,
   removeSessionCookie,
 } from '@/utils/sessionStorage'
+import { savePersistentSessionId } from '@/utils/persistence'
 
 interface UseBmsSessionResult {
   session: Session | null
@@ -28,11 +30,12 @@ interface UseBmsSessionResult {
   disconnectSession: () => void
   refreshSession: () => Promise<boolean>
   executeQuery: (sql: string) => Promise<SqlApiResponse>
+  updateSessionState: (state: SessionState) => void
 }
 
 export function useBmsSession(): UseBmsSessionResult {
   const [session, setSession] = useState<Session | null>(null)
-  const [sessionState, setSessionState] = useState<SessionState>('disconnected')
+  const [sessionState, setSessionState] = useState<SessionState>('initializing')
   const [connectionConfig, setConnectionConfig] = useState<ConnectionConfig | null>(null)
   const [error, setError] = useState<Error | null>(null)
   const [lastSessionId, setLastSessionId] = useState<string | null>(null)
@@ -43,6 +46,7 @@ export function useBmsSession(): UseBmsSessionResult {
     setLastSessionId(sessionId)
 
     try {
+      // 1. Core Connection (5s timeout already in retrieveBmsSession)
       const response = await retrieveBmsSession(sessionId)
 
       if (response.MessageCode !== 200) {
@@ -57,8 +61,24 @@ export function useBmsSession(): UseBmsSessionResult {
       const userInfo = extractUserInfo(response)
       const systemInfo = extractSystemInfo(response)
 
-      const dbType: DatabaseType = await detectDatabaseType(config)
+      // 2. Metadata Discovery (Strict 10s combined timeout for DB type & Access)
+      // This MUST NOT hang for 90 seconds if the server is slow
+      console.debug('[BMS] Discovering metadata...');
+
+      const dbType: DatabaseType = await Promise.race([
+        detectDatabaseType(config),
+        new Promise<DatabaseType>((resolve) => setTimeout(() => resolve('mysql'), 10000))
+      ]);
+
       const updatedConfig: ConnectionConfig = { ...config, databaseType: dbType }
+
+      // 3. Admin Rights Check (Optional: don't let it block startup)
+      const adminData = await Promise.race([
+        checkAdminAccess(updatedConfig, userInfo.doctorCode),
+        new Promise<{ isAdmin: boolean; accessRight: string }>((resolve) =>
+          setTimeout(() => resolve({ isAdmin: userInfo.isAdmin, accessRight: userInfo.accessRight }), 5000)
+        )
+      ]).catch(() => ({ isAdmin: userInfo.isAdmin, accessRight: userInfo.accessRight }));
 
       const newSession: Session = {
         sessionId,
@@ -68,7 +88,11 @@ export function useBmsSession(): UseBmsSessionResult {
         databaseName: response.result?.user_info?.bms_database_name ?? '',
         expirySeconds: response.result?.expired_second ?? 36000,
         connectedAt: new Date(),
-        userInfo,
+        userInfo: {
+          ...userInfo,
+          isAdmin: userInfo.isAdmin || adminData.isAdmin,
+          accessRight: adminData.accessRight || userInfo.accessRight,
+        },
         systemInfo,
       }
 
@@ -76,6 +100,7 @@ export function useBmsSession(): UseBmsSessionResult {
       setConnectionConfig(updatedConfig)
       setSessionState('connected')
       setSessionCookie(sessionId)
+      savePersistentSessionId(sessionId)
 
       return true
     } catch (err) {
@@ -131,5 +156,6 @@ export function useBmsSession(): UseBmsSessionResult {
     disconnectSession,
     refreshSession,
     executeQuery,
+    updateSessionState: setSessionState,
   }
 }

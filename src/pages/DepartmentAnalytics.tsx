@@ -15,8 +15,10 @@ import { DateRangePicker } from '@/components/dashboard/DateRangePicker'
 import { DepartmentChart } from '@/components/charts/DepartmentChart'
 import { DoctorTable } from '@/components/dashboard/DoctorTable'
 import { VisitTrendChart } from '@/components/charts/VisitTrendChart'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Building2 as HospIcon, CalendarDays } from 'lucide-react'
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { formatDate } from '@/utils/dateUtils'
 import type { DepartmentWorkload, DoctorWorkload, VisitTrend } from '@/types'
 
 export default function DepartmentAnalytics() {
@@ -133,12 +135,24 @@ export default function DepartmentAnalytics() {
   // ---------------------------------------------------------------------------
   return (
     <div className="flex flex-col gap-6">
-      {/* Page header */}
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">การวิเคราะห์แผนก</h1>
-        <p className="text-sm text-muted-foreground">
-          รายละเอียดการเข้ารับบริการแยกตามแผนกและปริมาณงานแพทย์
-        </p>
+      {/* 1. Welcome Banner */}
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-3xl font-black tracking-tight text-primary">
+            การวิเคราะห์แผนกและบุคลากร
+          </h1>
+          <div className="mt-1 flex items-center gap-3 text-sm font-bold text-muted-foreground">
+            <span className="flex items-center gap-1.5 text-secondary">
+              <HospIcon className="h-4 w-4" />
+              โรงพยาบาลกมลาไสย
+            </span>
+            <span className="text-muted-foreground/30">•</span>
+            <span className="flex items-center gap-1.5 text-primary/80">
+              <CalendarDays className="h-4 w-4" />
+              {formatDate(new Date())}
+            </span>
+          </div>
+        </div>
       </div>
 
       {/* Date range picker */}
@@ -160,27 +174,28 @@ export default function DepartmentAnalytics() {
       {selectedDepartment && (
         <>
           {/* Selected department header */}
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-base font-semibold">
-                {selectedDepartmentName}
-              </CardTitle>
-              <Button variant="outline" size="sm" onClick={handleClearSelection}>
-                ล้าง
+          <Card className="border-none shadow-sm ring-1 ring-primary/5 bg-slate-50">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+              <div className="space-y-1">
+                <CardTitle className="text-xl font-black text-primary">
+                  {selectedDepartmentName}
+                </CardTitle>
+                <CardDescription className="text-xs font-medium">
+                  แสดงปริมาณงานแพทย์และแนวโน้มการเข้ารับบริการสำหรับแผนกที่เลือก
+                </CardDescription>
+              </div>
+              <Button variant="outline" size="sm" className="font-bold border-primary/20 text-primary" onClick={handleClearSelection}>
+                ล้างการเลือก
               </Button>
             </CardHeader>
-            <CardContent>
-              <p className="text-sm text-muted-foreground">
-                แสดงปริมาณงานแพทย์และแนวโน้มรายวันสำหรับแผนกที่เลือก
-              </p>
-            </CardContent>
           </Card>
 
           {/* Two-column responsive layout: Doctor table + Visit trend chart */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-sm font-medium">ปริมาณงานแพทย์</CardTitle>
+            <Card className="border-none shadow-sm ring-1 ring-primary/5">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-lg font-bold text-primary">สถิติจำนวนเคสแพทย์</CardTitle>
+                <CardDescription className="text-xs font-medium">รายชื่อแพทย์และภาระงานในช่วงที่เลือก</CardDescription>
               </CardHeader>
               <CardContent>
                 <DoctorTable

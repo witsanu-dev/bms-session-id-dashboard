@@ -6,8 +6,25 @@ import path from 'path'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  base: '/bmsdashboard/',
   server: {
     host: '0.0.0.0',
+    proxy: {
+      // 🚀 DEV PROXY: Bypasses hospital network blocks and CORS during 'npm run dev'
+      // When the browser calls /bms-proxy, Vite Node.js server fetches from the tunnel.
+      '/bms-proxy': {
+        target: 'https://11078-witsanu.tunnel.hosxp.net',
+        changeOrigin: true,
+        secure: false, // Bypass SSL cert errors during development
+        rewrite: (path) => path.replace(/^\/bms-proxy/, ''),
+      },
+      // Proxy for standard BMS Session service
+      '/session-proxy': {
+        target: 'https://hosxp.net',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/session-proxy/, ''),
+      }
+    }
   },
   resolve: {
     alias: {

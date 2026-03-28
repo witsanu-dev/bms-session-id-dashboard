@@ -111,8 +111,9 @@ export function PatientTypeChart({
           <Tooltip content={<CustomTooltip />} />
           <Bar
             dataKey="visitCount"
-            fill="hsl(var(--chart-5))"
+            fill="hsl(var(--chart-2))"
             radius={[0, 4, 4, 0]}
+            isAnimationActive={false}
           />
         </BarChart>
       </ResponsiveContainer>

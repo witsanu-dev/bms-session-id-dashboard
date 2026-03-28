@@ -1,14 +1,14 @@
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { BmsSessionProvider } from '@/contexts/BmsSessionContext'
 import { SessionValidator } from '@/components/session/SessionValidator'
 import { LoadingSpinner } from '@/components/layout/LoadingSpinner'
 import { AppLayout } from '@/components/layout/AppLayout'
 
-const Overview = lazy(() => import('@/pages/Overview'))
-const Trends = lazy(() => import('@/pages/Trends'))
-const DepartmentAnalytics = lazy(() => import('@/pages/DepartmentAnalytics'))
-const Demographics = lazy(() => import('@/pages/Demographics'))
+import Overview from '@/pages/Overview'
+import Trends from '@/pages/Trends'
+import DepartmentAnalytics from '@/pages/DepartmentAnalytics'
+import Demographics from '@/pages/Demographics'
 
 function AppRoutes() {
   return (
@@ -26,7 +26,7 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename="/bmsdashboard">
       <BmsSessionProvider>
         <SessionValidator>
           <AppLayout>

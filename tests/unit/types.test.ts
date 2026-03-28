@@ -50,7 +50,7 @@ describe('DatabaseType', () => {
 // ---------------------------------------------------------------------------
 
 describe('SessionState', () => {
-  const validStates: SessionState[] = ['disconnected', 'connecting', 'connected', 'expired'];
+  const validStates: SessionState[] = ['initializing', 'disconnected', 'connecting', 'connected', 'expired'];
 
   it.each(validStates)('accepts "%s" as a valid state', (state) => {
     const s: SessionState = state;
@@ -58,9 +58,9 @@ describe('SessionState', () => {
     expectTypeOf(s).toEqualTypeOf<SessionState>();
   });
 
-  it('is a union of exactly 4 states', () => {
+  it('is a union of exactly 5 states', () => {
     expectTypeOf<SessionState>().toEqualTypeOf<
-      'disconnected' | 'connecting' | 'connected' | 'expired'
+      'initializing' | 'disconnected' | 'connecting' | 'connected' | 'expired'
     >();
   });
 });
@@ -107,6 +107,8 @@ describe('Session', () => {
         location: 'Building A',
         isHrAdmin: false,
         isDirector: false,
+        isAdmin: false,
+        accessRight: '',
       },
       systemInfo: {
         version: '1.0.0',
@@ -339,6 +341,8 @@ describe('UserInfo', () => {
     expectTypeOf<UserInfo['location']>().toBeString();
     expectTypeOf<UserInfo['isHrAdmin']>().toBeBoolean();
     expectTypeOf<UserInfo['isDirector']>().toBeBoolean();
+    expectTypeOf<UserInfo['isAdmin']>().toBeBoolean();
+    expectTypeOf<UserInfo['accessRight']>().toBeString();
   });
 });
 

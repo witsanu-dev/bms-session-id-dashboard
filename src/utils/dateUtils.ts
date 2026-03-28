@@ -32,7 +32,10 @@ function toDate(date: Date | string): Date {
  * @returns The formatted date string in `'MMM dd, yyyy'` format.
  */
 export function formatDate(date: Date | string): string {
-  return format(toDate(date), 'd MMM yyyy', { locale: th });
+  const d = toDate(date);
+  const formatted = format(d, 'd MMM', { locale: th });
+  const year = d.getFullYear() + 543;
+  return `${formatted} ${year}`;
 }
 
 /**
@@ -44,7 +47,11 @@ export function formatDate(date: Date | string): string {
  * @returns The formatted date-time string in `'MMM dd, yyyy HH:mm'` format.
  */
 export function formatDateTime(date: Date | string): string {
-  return format(toDate(date), 'd MMM yyyy HH:mm', { locale: th });
+  const d = toDate(date);
+  const formattedDate = format(d, 'd MMM', { locale: th });
+  const year = d.getFullYear() + 543;
+  const formattedTime = format(d, 'HH:mm');
+  return `${formattedDate} ${year} ${formattedTime}`;
 }
 
 /**

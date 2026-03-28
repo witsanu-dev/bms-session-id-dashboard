@@ -23,6 +23,15 @@ import { queryBuilder } from '@/services/queryBuilder';
 import { executeSqlViaApi } from '@/services/bmsSession';
 
 // ---------------------------------------------------------------------------
+// Constants & Shared Filters
+// ---------------------------------------------------------------------------
+
+/** 
+ * Clinical department filter - Deactivated (Showing everything)
+ */
+const CLINICAL_DEPT_FILTER = "";
+
+// ---------------------------------------------------------------------------
 // Response parsing helper
 // ---------------------------------------------------------------------------
 
@@ -53,7 +62,11 @@ export async function getOpdVisitCount(
   config: ConnectionConfig,
   dbType: DatabaseType,
 ): Promise<number> {
-  const sql = `SELECT COUNT(*) as total FROM ovst WHERE vstdate = ${queryBuilder.currentDate(dbType)}`;
+  const sql =
+    `SELECT COUNT(*) as total ` +
+    `FROM ovst o LEFT JOIN kskdepartment k ON o.cur_dep = k.depcode ` +
+    `WHERE o.vstdate = ${queryBuilder.currentDate(dbType)} ` +
+    CLINICAL_DEPT_FILTER;
   const response = await executeSqlViaApi(sql, config);
   const rows = parseQueryResponse(response, (row) => Number(row['total'] ?? 0));
   return rows[0] ?? 0;
@@ -96,7 +109,8 @@ export async function getActiveDepartmentCount(
   const sql =
     `SELECT COUNT(DISTINCT k.depcode) as total ` +
     `FROM ovst o LEFT JOIN kskdepartment k ON o.cur_dep = k.depcode ` +
-    `WHERE o.vstdate = ${queryBuilder.currentDate(dbType)}`;
+    `WHERE o.vstdate = ${queryBuilder.currentDate(dbType)} ` +
+    CLINICAL_DEPT_FILTER;
   const response = await executeSqlViaApi(sql, config);
   const rows = parseQueryResponse(response, (row) => Number(row['total'] ?? 0));
   return rows[0] ?? 0;
@@ -113,7 +127,8 @@ export async function getDepartmentWorkload(
     `SELECT k.depcode as department_code, k.department as department_name, COUNT(*) as visit_count ` +
     `FROM ovst o LEFT JOIN kskdepartment k ON o.cur_dep = k.depcode ` +
     `WHERE o.vstdate = ${queryBuilder.currentDate(dbType)} ` +
-    `GROUP BY k.depcode, k.department ` +
+    CLINICAL_DEPT_FILTER +
+    ` GROUP BY k.depcode, k.department ` +
     `ORDER BY visit_count DESC`;
   const response = await executeSqlViaApi(sql, config);
   return parseQueryResponse(response, (row) => ({
@@ -124,27 +139,35 @@ export async function getDepartmentWorkload(
 }
 
 /**
- * Aggregate overview KPI summary (all four counts fetched in parallel).
+ * Aggregate overview KPI summary (all four counts fetched in a single consolidated query).
  */
 export async function getKpiSummary(
   config: ConnectionConfig,
   dbType: DatabaseType,
 ): Promise<KpiSummary> {
-  const [opdVisitCount, ipdPatientCount, erVisitCount, activeDepartmentCount] =
-    await Promise.all([
-      getOpdVisitCount(config, dbType),
-      getIpdPatientCount(config),
-      getErVisitCount(config, dbType),
-      getActiveDepartmentCount(config, dbType),
-    ]);
+  const sql = `
+    SELECT 
+      (SELECT COUNT(*) FROM ovst WHERE vstdate = ${queryBuilder.currentDate(dbType)} ${CLINICAL_DEPT_FILTER}) as opd_count,
+      (SELECT COUNT(*) FROM ipt WHERE dchdate IS NULL) as ipd_count,
+      (SELECT COUNT(*) FROM er_regist WHERE vstdate = ${queryBuilder.currentDate(dbType)}) as er_count,
+      (SELECT COUNT(DISTINCT cur_dep) FROM ovst WHERE vstdate = ${queryBuilder.currentDate(dbType)} ${CLINICAL_DEPT_FILTER}) as active_dep_count
+  `;
 
-  return {
-    opdVisitCount,
-    ipdPatientCount,
-    erVisitCount,
-    activeDepartmentCount,
-    timestamp: new Date(),
-  };
+  try {
+    const response = await executeSqlViaApi(sql, config);
+    const data = rowToMap(response.data?.[0]);
+
+    return {
+      opdVisitCount: Number(data['opd_count'] ?? 0),
+      ipdPatientCount: Number(data['ipd_count'] ?? 0),
+      erVisitCount: Number(data['er_count'] ?? 0),
+      activeDepartmentCount: Number(data['active_dep_count'] ?? 0),
+      timestamp: new Date(),
+    };
+  } catch (err) {
+    console.error('[KPI Service] KPI summary error:', err);
+    throw err;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -160,11 +183,11 @@ export async function getDailyVisitTrend(
   startDate: string,
   endDate: string,
 ): Promise<VisitTrend[]> {
-  const dateExpr = queryBuilder.dateFormat(dbType, 'vstdate', '%Y-%m-%d');
+  const dateExpr = queryBuilder.dateFormat(dbType, 'o.vstdate', '%Y-%m-%d');
   const sql =
     `SELECT ${dateExpr} as visit_date, COUNT(*) as visit_count ` +
-    `FROM ovst ` +
-    `WHERE vstdate >= '${startDate}' AND vstdate <= '${endDate}' ` +
+    `FROM ovst o ` +
+    `WHERE o.vstdate >= '${startDate}' AND o.vstdate <= '${endDate}' ` +
     `GROUP BY ${dateExpr} ` +
     `ORDER BY visit_date ASC`;
   const response = await executeSqlViaApi(sql, config);
@@ -213,7 +236,8 @@ export async function getDepartmentBreakdown(
     `SELECT k.depcode as department_code, k.department as department_name, COUNT(*) as visit_count ` +
     `FROM ovst o LEFT JOIN kskdepartment k ON o.cur_dep = k.depcode ` +
     `WHERE o.vstdate >= '${startDate}' AND o.vstdate <= '${endDate}' ` +
-    `GROUP BY k.depcode, k.department ` +
+    CLINICAL_DEPT_FILTER +
+    ` GROUP BY k.depcode, k.department ` +
     `ORDER BY visit_count DESC`;
   const response = await executeSqlViaApi(sql, config);
   return parseQueryResponse(response, (row) => ({
@@ -409,6 +433,7 @@ export async function getRecentVisits(
     `SELECT o.vn, o.hn, ` +
     `${queryBuilder.dateFormat(dbType, 'o.vstdate', '%Y-%m-%d')} as vstdate, ` +
     `${queryBuilder.castToText(dbType, 'o.vsttime')} as vsttime, ` +
+    `o.cur_dep as department_code, ` +
     `COALESCE(k.department, 'Unknown') as department_name, ` +
     `COALESCE(d.name, 'Unknown') as doctor_name ` +
     `FROM ovst o ` +
@@ -422,6 +447,7 @@ export async function getRecentVisits(
     hn: String(row['hn'] ?? ''),
     vstdate: String(row['vstdate'] ?? ''),
     vsttime: String(row['vsttime'] ?? ''),
+    departmentCode: String(row['department_code'] ?? ''),
     departmentName: String(row['department_name'] ?? 'Unknown'),
     doctorName: String(row['doctor_name'] ?? 'Unknown'),
   }));
@@ -434,38 +460,46 @@ export async function getOverviewStats(
   config: ConnectionConfig,
   dbType: DatabaseType,
 ): Promise<OverviewStats> {
-  // Use simpler approach - run individual queries
-  const queries = [
-    // Total registered patients (from ovst_patient_record distinct hn)
-    `SELECT COUNT(DISTINCT hn) as total FROM ovst_patient_record`,
-    // Total visits this month
-    `SELECT COUNT(*) as total FROM ovst WHERE ${queryBuilder.dateFormat(dbType, 'vstdate', '%Y-%m')} = ${queryBuilder.dateFormat(dbType, queryBuilder.currentDate(dbType), '%Y-%m')}`,
-    // Total visits last month - use a date range approach
-    `SELECT COUNT(*) as total FROM ovst WHERE vstdate >= ${queryBuilder.dateSubtract(dbType, 60)} AND vstdate < ${queryBuilder.dateSubtract(dbType, 30)}`,
-    // Total active doctors
-    `SELECT COUNT(*) as total FROM doctor WHERE active = 'Y' OR active IS NULL`,
-    // Total departments
-    `SELECT COUNT(*) as total FROM kskdepartment`,
-  ];
+  const currentMonthExpr = queryBuilder.dateFormat(dbType, queryBuilder.currentDate(dbType), '%Y-%m');
+  const monthExpr = queryBuilder.dateFormat(dbType, 'vstdate', '%Y-%m');
 
-  const results = await Promise.all(
-    queries.map(sql => executeSqlViaApi(sql, config).then(r => {
-      const rows = parseQueryResponse(r, (row) => Number(row['total'] ?? 0));
-      return rows[0] ?? 0;
-    }).catch(() => 0))
-  );
+  // Consolidated query for performance - reduced network round trips
+  const sql = `
+    SELECT 
+      (SELECT COUNT(hn) FROM patient) as total_patients,
+      (SELECT COUNT(*) FROM ovst WHERE vstdate = ${queryBuilder.currentDate(dbType)}) as total_today,
+      (SELECT COUNT(*) FROM ovst WHERE ${monthExpr} = ${currentMonthExpr}) as total_this_month,
+      (SELECT COUNT(*) FROM ovst WHERE vstdate >= ${queryBuilder.dateSubtract(dbType, 60)} AND vstdate < ${queryBuilder.dateSubtract(dbType, 30)}) as total_last_month,
+      (SELECT COUNT(DISTINCT d.code) FROM doctor d JOIN ovst o ON d.code = o.doctor WHERE (d.active = 'Y' OR d.active IS NULL) AND d.position_id = 1 AND o.vstdate >= ${queryBuilder.dateSubtract(dbType, 30)}) as total_doctors,
+      (SELECT COUNT(*) FROM kskdepartment) as total_departments
+  `;
 
-  const totalVisitsThisMonth = results[1];
-  const daysInMonth = new Date().getDate();
+  try {
+    const response = await executeSqlViaApi(sql, config);
+    const data = rowToMap(response.data?.[0]);
 
-  return {
-    totalRegisteredPatients: results[0],
-    totalVisitsThisMonth: results[1],
-    totalVisitsLastMonth: results[2],
-    avgDailyVisitsThisMonth: daysInMonth > 0 ? Math.round(totalVisitsThisMonth / daysInMonth) : 0,
-    totalDoctors: results[3],
-    totalDepartments: results[4],
-  };
+    const totalToday = Number(data['total_today'] ?? 0);
+    const totalThisMonth = Number(data['total_this_month'] ?? 0);
+
+    return {
+      totalRegisteredPatients: Number(data['total_patients'] ?? 0),
+      totalVisitsToday: totalToday,
+      totalVisitsThisMonth: totalThisMonth,
+      totalVisitsLastMonth: Number(data['total_last_month'] ?? 0),
+      avgDailyVisitsThisMonth: Math.round(totalThisMonth / Math.max(1, new Date().getDate())),
+      totalDoctors: Number(data['total_doctors'] ?? 0),
+      totalDepartments: Number(data['total_departments'] ?? 0),
+    };
+  } catch (err) {
+    console.error('[KPI Service] Overview stats error:', err);
+    throw err;
+  }
+}
+
+/** Helper to handle different row formats */
+function rowToMap(row: any): Record<string, any> {
+  if (!row) return {};
+  return row;
 }
 
 /**
@@ -475,11 +509,12 @@ export async function getWeeklyMiniTrend(
   config: ConnectionConfig,
   dbType: DatabaseType,
 ): Promise<VisitTrend[]> {
+  const dateExpr = queryBuilder.dateFormat(dbType, 'vstdate', '%Y-%m-%d');
   const sql =
-    `SELECT ${queryBuilder.dateFormat(dbType, 'vstdate', '%Y-%m-%d')} as visit_date, COUNT(*) as visit_count ` +
+    `SELECT ${dateExpr} as visit_date, COUNT(*) as visit_count ` +
     `FROM ovst ` +
     `WHERE vstdate >= ${queryBuilder.dateSubtract(dbType, 7)} ` +
-    `GROUP BY ${queryBuilder.dateFormat(dbType, 'vstdate', '%Y-%m-%d')} ` +
+    `GROUP BY ${dateExpr} ` +
     `ORDER BY visit_date`;
   const response = await executeSqlViaApi(sql, config);
   return parseQueryResponse(response, (row) => ({
@@ -752,4 +787,34 @@ export async function getDiagnosisSummary(
     uniqueCodes: Number(row['unique_codes'] ?? 0),
   }));
   return rows[0] ?? { totalDiagnoses: 0, uniqueCodes: 0 };
+}
+/**
+ * Checks if the current user has 'admin' rights. 
+ * Queries opduser.accessright if possible, otherwise falls back to userInfo flags.
+ */
+
+
+
+export async function checkAdminAccess(
+  config: ConnectionConfig,
+  doctorCode: string,
+): Promise<{ isAdmin: boolean; accessRight: string }> {
+  try {
+    // Try to query opduser directly. Note: This may fail if blacklisted by the API.
+    const sql = `SELECT accessright FROM opduser WHERE doctor_code = '${doctorCode}' LIMIT 1`;
+    const response = await executeSqlViaApi(sql, config);
+    const rows = parseQueryResponse(response, (row) => String(row['accessright'] ?? ''));
+
+    if (rows.length > 0) {
+      const accessRight = rows[0].toLowerCase();
+      return {
+        isAdmin: accessRight.includes('[admin]'),
+        accessRight: rows[0],
+      };
+    }
+  } catch (err) {
+    console.warn('Failed to query opduser for access rights, falling back to session flags.', err);
+  }
+
+  return { isAdmin: false, accessRight: '' };
 }

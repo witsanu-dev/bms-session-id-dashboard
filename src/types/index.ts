@@ -10,7 +10,7 @@
 export type DatabaseType = 'mysql' | 'postgresql';
 
 /** WebSocket / polling connection lifecycle */
-export type SessionState = 'disconnected' | 'connecting' | 'connected' | 'expired';
+export type SessionState = 'initializing' | 'disconnected' | 'connecting' | 'connected' | 'expired';
 
 /** Async data-fetch lifecycle */
 export type QueryState = 'idle' | 'loading' | 'success' | 'error';
@@ -34,6 +34,8 @@ export interface UserInfo {
   location: string;
   isHrAdmin: boolean;
   isDirector: boolean;
+  isAdmin: boolean;
+  accessRight: string;
 }
 
 export interface ConnectionConfig {
@@ -177,6 +179,7 @@ export interface RecentVisit {
   hn: string
   vstdate: string
   vsttime: string
+  departmentCode: string
   departmentName: string
   doctorName: string
 }
@@ -184,9 +187,12 @@ export interface RecentVisit {
 /** Overview statistics beyond the 4 main KPIs */
 export interface OverviewStats {
   totalRegisteredPatients: number
+  totalVisitsToday: number
   totalVisitsThisMonth: number
   totalVisitsLastMonth: number
   avgDailyVisitsThisMonth: number
   totalDoctors: number
   totalDepartments: number
 }
+
+
