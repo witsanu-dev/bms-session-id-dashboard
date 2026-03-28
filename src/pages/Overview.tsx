@@ -87,7 +87,12 @@ function formatVisitTime(raw: string): string {
 }
 
 export default function Overview() {
-  const { session, connectionConfig, refreshSession } = useBmsSessionContext()
+  const context = useBmsSessionContext()
+  const { session, connectionConfig, refreshSession } = context || {
+    session: null,
+    connectionConfig: null,
+    refreshSession: async () => false,
+  }
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date())
 

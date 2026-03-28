@@ -38,7 +38,8 @@ type AgeGroupData = Awaited<ReturnType<typeof getAgeGroupDistribution>>
 // ---------------------------------------------------------------------------
 
 export default function Demographics() {
-  const { connectionConfig, session } = useBmsSessionContext()
+  const context = useBmsSessionContext()
+  const { connectionConfig, session } = context || { connectionConfig: null, session: null }
 
   // Date range state — default to last 30 days
   const defaultRange = useMemo(() => getDateRange(30), [])

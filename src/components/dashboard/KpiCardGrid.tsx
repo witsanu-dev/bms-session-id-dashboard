@@ -10,7 +10,8 @@ import { useQuery } from '@/hooks/useQuery'
 import { getKpiSummary } from '@/services/kpiService'
 
 export function KpiCardGrid() {
-  const { connectionConfig, session } = useBmsSessionContext()
+  const context = useBmsSessionContext()
+  const { connectionConfig, session } = context || { connectionConfig: null, session: null }
 
   const queryFn = useCallback(
     () => getKpiSummary(connectionConfig!, session!.databaseType),

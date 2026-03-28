@@ -76,7 +76,8 @@ import { Building2 as HospIcon, CalendarDays } from 'lucide-react'
 import { formatDate } from '@/utils/dateUtils'
 
 export default function Trends() {
-  const { connectionConfig, session } = useBmsSessionContext()
+  const context = useBmsSessionContext()
+  const { connectionConfig, session } = context || { connectionConfig: null, session: null }
 
   const defaultRange = useMemo(() => getDateRange(30), [])
   const [startDate, setStartDate] = useState(defaultRange.startDate)

@@ -20,7 +20,8 @@ import { useQuery } from '@/hooks/useQuery'
 import { getDepartmentWorkload } from '@/services/kpiService'
 
 export function DepartmentTable() {
-  const { connectionConfig, session } = useBmsSessionContext()
+  const context = useBmsSessionContext()
+  const { connectionConfig, session } = context || { connectionConfig: null, session: null }
 
   const queryFn = useCallback(
     () => getDepartmentWorkload(connectionConfig!, session!.databaseType),

@@ -22,7 +22,8 @@ import { formatDate } from '@/utils/dateUtils'
 import type { DepartmentWorkload, DoctorWorkload, VisitTrend } from '@/types'
 
 export default function DepartmentAnalytics() {
-  const { connectionConfig, session } = useBmsSessionContext()
+  const context = useBmsSessionContext()
+  const { connectionConfig, session } = context || { connectionConfig: null, session: null }
 
   // ---------------------------------------------------------------------------
   // Date range state
